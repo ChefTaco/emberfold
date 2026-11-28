@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- CI's Ardent compatibility gate checks the reviewed consumer Ardent 3.6.0 (commit
+  `5ff1b5393b4b4dcf512b29c754d6ecc3c152d4d2`, which declares Emberfold `0.4.0`) instead of
+  Ardent 3.3.0; `docs/MAGNUS.md` says so and links Magnus's current context-only adoption
+  protocol instead of the 1.1.12 tag.
+- `npm run verify` (and so CI) fails when a document names a version that is no longer current
+  (`npm run check:doc-versions`): Emberfold image and package versions (or the core release the
+  Hermes plugin pins), the reviewed Ardent release (must match the compatibility gate's commit),
+  the Hermes plugin version, links into a Hive suite release, and "Hive X.Y.Z pins …" claims,
+  which name no version because the signed suite release manifest is their only source.
+
 ## [0.5.1] - 2026-11-28
 
 ### Changed

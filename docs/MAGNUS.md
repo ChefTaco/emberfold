@@ -4,16 +4,17 @@
 
 Ardent, the engine's consumer, now lives in its own repository,
 [ChefTaco/Ardent](https://github.com/ChefTaco/Ardent); it was previously
-`packages/ardent` in the Magnus monorepo. The reviewed consumer is Ardent 3.3.0
-(tag `v3.3.0`, commit `1096817e9c3c0ce5060d5942c40409eb5f57097b`), which declares
-`@hivemagnus/emberfold` exactly `0.1.0`. Ardent imports only the checkpoint schema,
+`packages/ardent` in the Magnus monorepo. The reviewed consumer is Ardent 3.6.0
+(tag `v3.6.0`, commit `5ff1b5393b4b4dcf512b29c754d6ecc3c152d4d2`), which declares
+`@hivemagnus/emberfold` exactly `0.4.0`. Ardent imports only the checkpoint schema,
 digest, source resolution and validation from the root entry and the `compat`
 exports; the gate below runs its context and checkpoint tests against the current
-engine (0.4.0) and they pass, so moving Ardent's exact pin to 0.4.0 is a low-risk
-change for Ardent's own release. Earlier reviewed consumers were Ardent 2.1.1
+engine and they pass, so moving Ardent's exact pin to the current engine is a
+low-risk change for Ardent's own release. Earlier reviewed consumers were Ardent
+3.3.0 (`1096817e9c3c0ce5060d5942c40409eb5f57097b`), Ardent 2.1.1
 (`90ec90594a15ad412e1385dc6cb9972f15eec66a`, the repository's extraction commit) and,
-before the move, Magnus 1.1.12 (`1f2473112771abdbc1d5288188abfe681c045142`), both
-with the same `0.1.0` declaration. Ardent's context fitting, checkpoint storage
+before the move, Magnus 1.1.12 (`1f2473112771abdbc1d5288188abfe681c045142`), all
+three declaring `0.1.0`. Ardent's context fitting, checkpoint storage
 adapter, policy pinning, and additive SQLite metadata retain the original engine
 contract. Managed context-only adoption now preserves extended legacy runtimes
 without requiring a wholesale public Ardent installation. Enrollment, A2A
@@ -73,7 +74,7 @@ while using the native Ardent coordination fence; an Ardent-only scope is not
 implicitly granted. Legacy SQLite read permissions are accepted only inside an
 owner-private state directory, without changing existing permissions.
 
-Follow [Magnus's context-only adoption protocol](https://github.com/ChefTaco/magnus/blob/v1.1.12/docs/ARDENT_CONTEXT_ADOPTION.md).
+Follow [Magnus's context-only adoption protocol](https://github.com/ChefTaco/magnus/blob/HEAD/docs/ARDENT_CONTEXT_ADOPTION.md).
 Staging uses an isolated synthetic database with the profile's configured model
 provider, tools disabled, and exact release, base-runtime, policy, and config pins.
 Adoption preserves originals and unknown effects, restarts the real gateway,
