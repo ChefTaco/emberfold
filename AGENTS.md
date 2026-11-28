@@ -20,7 +20,7 @@ service (the suite's `full` profile runs its image) and a Hermes context-engine 
 ```bash
 npm ci --ignore-scripts
 npm ci --ignore-scripts --prefix integrations/emberfold-hermes
-npm run verify   # build, typecheck, lint, tests, Hermes tests (needs Python 3), contracts, privacy, packages, evaluation
+npm run verify   # build, typecheck, lint, tests, Hermes tests (needs Python 3), contracts, document versions, privacy, packages, evaluation
 ```
 
 `npm run compat:ardent -- --source PATH --revision COMMIT` runs Ardent's context tests
