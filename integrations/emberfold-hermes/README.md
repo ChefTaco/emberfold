@@ -18,10 +18,12 @@ hermes emberfold status --json
 ```
 
 This pins [plugin 0.2.0](https://github.com/ChefTaco/emberfold/releases/tag/hermes-v0.2.0),
-which uses `@hivemagnus/emberfold@0.4.0`: later tool results are no
+which uses Emberfold core 0.4.0: later tool results are no
 longer over-truncated and provider failures carry stable codes. Plugin and core
 versions are independent; use 0.2.0 rather than the superseded plugins 0.1.1 and
-0.1.0. Future pins must be
+0.1.0. The next plugin release, 0.2.1, pins `@hivemagnus/emberfold@0.5.1`, whose
+summarizer sees each excerpt's role and tool calls; until it is published,
+install 0.2.0 as above. Future pins must be
 reviewed **40-character commits**, not tags or branches. Accept Hermes's separate
 Node dependency question during installation. If dependencies were skipped, run
 `hermes emberfold setup --install-deps` to explicitly install the pinned lockfile.

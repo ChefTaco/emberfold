@@ -37,6 +37,13 @@ describe('documented version pins', () => {
     expect(lock.packages['node_modules/@hivemagnus/emberfold']!.version).toBe(pin);
     expect(await read('scripts/hermes-package-check.mjs')).toContain(`!== '${pin}'`);
   });
+  it('gives the Hermes plugin one version in its manifest, lockfile and plugin.yaml', async () => {
+    const manifest = JSON.parse(await read('integrations/emberfold-hermes/package.json')) as { version: string };
+    const lock = JSON.parse(await read('integrations/emberfold-hermes/package-lock.json')) as { version: string; packages: Record<string, { version: string }> };
+    expect(lock.version).toBe(manifest.version);
+    expect(lock.packages['']!.version).toBe(manifest.version);
+    expect(await read('integrations/emberfold-hermes/plugin.yaml')).toMatch(new RegExp(`^version: "${manifest.version.replaceAll('.', '\\.')}"$`, 'm'));
+  });
 });
 describe('registry publication verification', () => {
   it('waits for accepted publications to become visible without repeating publication', async () => {

@@ -18,6 +18,16 @@
   the Hermes plugin version, links into a Hive suite release, and "Hive X.Y.Z pins …" claims,
   which name no version because the signed suite release manifest is their only source.
 
+## Hermes Plugin 0.2.1 - Unreleased
+
+- The plugin now pins `@hivemagnus/emberfold@0.5.1` instead of 0.4.0, so its context preparation gets the 0.5.0 summarizer and fitting changes: summarizer excerpts carry each message's `role` and, on its first excerpt, its `tool_call_id` and a bounded rendering of its `tool_calls`, so the compression model can tell user, assistant and tool text apart and sees the calls an assistant made; `fitContext` no longer splits a surrogate pair when it shortens a tool result; identical input is measured once per operation and clearly oversized candidate prompts are rejected without a `count` round trip. 0.5.1 changes only the HTTP service, which the plugin does not use. The bridge protocol, `plugin.yaml` hooks and Node floor are unchanged.
+
+### Upgrade notes
+
+- After installing 0.2.1 (`hermes plugins install ... --ref COMMIT --force --enable`), reinstall the plugin's pinned lockfile with `hermes emberfold setup --install-deps`; otherwise the plugin refuses to start with `DEPENDENCY_VERSION_MISMATCH`.
+- Summarization prompts are somewhat longer, because excerpts now include roles and tool calls; the summary budget and the output schema are unchanged.
+- No Hermes state or database migration. To roll back, reinstall 0.2.0 at its release commit with `--force` and restore its Node dependencies; never restore an old database.
+
 ## [0.5.1] - 2026-11-28
 
 ### Changed
