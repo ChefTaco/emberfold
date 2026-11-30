@@ -1,10 +1,12 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { z } from 'zod';
-import { PrepareRequestSchema, PrepareResultSchema, CheckpointSchema, PolicySchema, ValidationRequestSchema, RecallRequestSchema } from '../packages/core/dist/index.js';
+import { PrepareRequestSchema, PrepareResultSchema, CheckpointSchema, PolicySchema, ValidationRequestSchema, RecallRequestSchema, AttentionManifestSchema } from '../packages/core/dist/index.js';
 
 const schemas = { PrepareRequest: PrepareRequestSchema, PrepareResult: PrepareResultSchema, Checkpoint: CheckpointSchema, Policy: PolicySchema,
   ValidationRequest: ValidationRequestSchema, RecallRequest: RecallRequestSchema };
 const documents = Object.fromEntries(Object.entries(schemas).map(([name, schema]) => [`contracts/${name}.schema.json`, z.toJSONSchema(schema, { target: 'draft-2020-12', io: 'input' })]));
+// Library-only output of `fitWithManifest` (compat entry); not part of the HTTP API.
+documents['contracts/AttentionManifest.schema.json'] = z.toJSONSchema(AttentionManifestSchema, { target: 'draft-2020-12', io: 'output' });
 const paths = {};
 const validation = { type: 'object', properties: { valid: { const: true }, checkpoint_id: { type: 'string' } }, required: ['valid', 'checkpoint_id'] };
 const recall = { type: 'object', properties: { messages: { type: 'array', items: { $ref: '#/components/schemas/RecallRequest/properties/history/items' } } }, required: ['messages'] };
