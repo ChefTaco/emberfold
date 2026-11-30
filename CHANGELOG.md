@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.0
+
+- The compatibility fitter exposes an optional message-level disposition report for a completed fit, including checkpoint rewrites, shortened results, and omitted messages.
+
 ### Changed
 
 - CI's Ardent compatibility gate checks the reviewed consumer Ardent 3.6.0 (commit

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactModelMessages, fitModelMessages } from '../packages/core/src/compat.js';
+import { compactModelMessages, describeModelContext, fitModelMessages } from '../packages/core/src/compat.js';
 import type { ChatMessage } from '../packages/core/src/contracts.js';
 
 describe('deterministic model context compaction', () => {
@@ -56,6 +56,7 @@ describe('deterministic model context compaction', () => {
       4000, 72_000, count);
     expect(fitted).toMatchObject({ changed: true, truncatedResults: 1,
       maxInputTokens: 4000, tokenizer: 'provider' });
+    expect(describeModelContext(messages, fitted.messages).sources.map(row => row.disposition)).toEqual(['checkpointed','retained','retained','shortened']);
     expect(fitted.inputTokens).toBeLessThanOrEqual(4000);
     expect(fitted.messages[0]?.content).toContain('Current policy');
     expect(fitted.messages.find(message => message.role === 'user')?.content).toContain('Current request');
