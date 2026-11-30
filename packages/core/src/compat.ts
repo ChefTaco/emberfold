@@ -129,3 +129,5 @@ export function validateToolTransactions(messages: ChatMessage[]): void {
   if (pending.size) throw new Error('INVALID_TOOL_TRANSACTION: missing result');
 }
 
+
+export { describeModelContext } from './context-dispositions.js';
