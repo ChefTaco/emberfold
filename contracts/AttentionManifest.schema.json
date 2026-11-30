@@ -1,0 +1,535 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "emberfold-attention-manifest/1"
+    },
+    "unit": {
+      "type": "string",
+      "const": "message"
+    },
+    "fitter": {
+      "type": "string",
+      "const": "emberfold-compat-fitter"
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "maxInputTokens": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "tokenizer": {
+          "type": "string",
+          "enum": [
+            "provider",
+            "estimate"
+          ]
+        },
+        "initialLimitChars": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limitChars": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "originalChars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "outputChars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "attempts": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "limitChars": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "changed": {
+                "type": "boolean"
+              },
+              "inputTokens": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fits": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "limitChars",
+              "changed",
+              "inputTokens",
+              "fits"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "truncation": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "sizeChars": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "thresholdChars": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "excerptChars": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "sizeChars",
+                "thresholdChars",
+                "excerptChars"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "maxInputTokens",
+        "inputTokens",
+        "tokenizer",
+        "initialLimitChars",
+        "limitChars",
+        "originalChars",
+        "outputChars",
+        "attempts",
+        "truncation"
+      ],
+      "additionalProperties": false
+    },
+    "goal": {
+      "type": "object",
+      "properties": {
+        "objectiveIndex": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceIds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "artifactIds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priority": {
+          "type": "string",
+          "const": "positional"
+        }
+      },
+      "required": [
+        "objectiveIndex",
+        "sourceIds",
+        "artifactIds",
+        "priority"
+      ],
+      "additionalProperties": false
+    },
+    "checkpoint": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "priorSummaries": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "newSummaries": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "carriedSummaries": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "priorSummaries",
+            "newSummaries",
+            "carriedSummaries"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolCallIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transaction": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicateOf": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "retained",
+              "checkpointed",
+              "shortened",
+              "omitted"
+            ]
+          },
+          "outputIndex": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outputSha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasons": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "within-budget",
+                "no-tool-transaction",
+                "protected-instruction",
+                "checkpoint-rewritten",
+                "prior-checkpoint-carried",
+                "objective",
+                "pinned-prefix",
+                "pinned-non-transaction",
+                "recency-window",
+                "budget-pressure",
+                "oldest-first",
+                "whole-transaction",
+                "checkpoint-summarized",
+                "checkpoint-summary-evicted",
+                "budget-satisfied",
+                "tool-result-truncated",
+                "below-truncation-threshold"
+              ]
+            }
+          },
+          "priorityRank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "limitChars": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "sizeChars": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "limitChars",
+                  "sizeChars"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transactionSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "contentSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "possiblyNeglected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index",
+          "role",
+          "sha256",
+          "transaction",
+          "duplicateOf",
+          "disposition",
+          "outputIndex",
+          "outputSha256",
+          "reasons",
+          "priorityRank",
+          "budget",
+          "possiblyNeglected"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dropped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "shortened",
+              "omitted"
+            ]
+          },
+          "reasons": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "within-budget",
+                "no-tool-transaction",
+                "protected-instruction",
+                "checkpoint-rewritten",
+                "prior-checkpoint-carried",
+                "objective",
+                "pinned-prefix",
+                "pinned-non-transaction",
+                "recency-window",
+                "budget-pressure",
+                "oldest-first",
+                "whole-transaction",
+                "checkpoint-summarized",
+                "checkpoint-summary-evicted",
+                "budget-satisfied",
+                "tool-result-truncated",
+                "below-truncation-threshold"
+              ]
+            }
+          },
+          "possiblyNeglected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index",
+          "role",
+          "disposition",
+          "reasons",
+          "possiblyNeglected"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "possiblyNeglected": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "limitations": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "unit",
+    "fitter",
+    "budget",
+    "goal",
+    "checkpoint",
+    "sources",
+    "dropped",
+    "possiblyNeglected",
+    "output",
+    "limitations"
+  ],
+  "additionalProperties": false
+}

@@ -89,6 +89,16 @@ Summaries remain **historical and unverified**. Source digests and valid citatio
 do not prove semantic accuracy. Permissions, approvals, and external effect state
 come from the owning application. See [security](SECURITY.md).
 
+### Attention manifest
+
+Ardent's budget fitter (`@hivemagnus/emberfold/compat`) can also report why it chose
+each message: `fitWithManifest` returns the usual fit plus an
+`emberfold-attention-manifest/1` record of every source message's disposition, reason
+codes, removal rank, budget at decision time and source references, and lists dropped
+or shortened tool and user content as possibly neglected. It describes context
+selection only, not what the model attended to. See
+[the schema](contracts/AttentionManifest.schema.json).
+
 ## CLI and HTTP
 
 ```bash

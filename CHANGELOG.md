@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Planned as 0.7.0.
+
+### Added
+
+- `fitWithManifest(...)` in `@hivemagnus/emberfold/compat` takes the same arguments as `fitModelMessages` and returns the same fit plus `manifest`, an `emberfold-attention-manifest/1` record written while the fitter decides, not reconstructed afterwards. Per source message it gives the disposition (`retained`, `checkpointed`, `shortened`, `omitted`), reason codes (for example `protected-instruction`, `objective`, `pinned-non-transaction`, `recency-window`, `budget-pressure`, `oldest-first`, `checkpoint-summarized`, `tool-result-truncated`), the removal rank, the character budget at decision time, and replay references: index, message SHA-256, tool call IDs, the removed transaction's digest as listed in the checkpoint, and the kept excerpt's offsets and digest for a shortened tool result. It also lists every dropped or shortened candidate, flags those carrying tool results or user text as possibly neglected, records each budget attempt, and states its limitation: context selection, not model-internal attention. `AttentionManifestSchema` (root and `compat` entries) and `contracts/AttentionManifest.schema.json` describe it.
+
+### Upgrade notes
+
+- No change to fitting: `fitModelMessages`, `compactModelMessages` and `describeModelContext` return exactly what they did in 0.6.0. To record reasons, a consumer such as Ardent switches its fit call to `fitWithManifest` and passes `manifest` in its model-boundary event. The HTTP service, CLI and Hermes plugin use the summarizing `prepare` engine, not this fitter, and are unchanged.
+
 ## 0.6.0
 
 - The compatibility fitter exposes an optional message-level disposition report for a completed fit, including checkpoint rewrites, shortened results, and omitted messages.
