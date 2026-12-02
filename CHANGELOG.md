@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Security: OpenSSL 4.0.4 in the image (CVE-2026-107494, CVE-2026-124709). No behaviour change.
+
 ## 0.7.0
 
 ### Added
