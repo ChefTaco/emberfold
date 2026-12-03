@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Upgrade notes
+
+- **`emberfold serve` refuses a non-loopback `host` unless told otherwise.** With
+  `"host": "0.0.0.0"` in the service configuration, start it with `--allow-non-loopback` or
+  set `EMBERFOLD_ALLOW_NON_LOOPBACK=true`; otherwise it exits with `BIND_REFUSED` and says
+  why. The container image sets the variable itself, so the image, the Hive suite and
+  `npm run deploy` need no change (inside a container the published port decides who can
+  reach the service). Only a service started outside the image with a non-loopback host needs
+  the flag or the variable. A loopback host (`127.0.0.1`, `::1`, the default) is unaffected.
+- **Summarizer token options have upper limits.** A policy's `summary_max_tokens` and
+  `summarizer_output_tokens` may be at most 65536 and `summarizer_input_tokens` at most
+  2097152; a larger value is refused as an invalid request (`400` from the service). The
+  defaults (4000, 4000, 16000) and the lower limits are unchanged. `contracts/` carries the
+  new maxima.
+
+### Security
+
+- A request to the service could ask the summarizer for an output or prompt budget of any
+  size, which the provider was then asked to generate or read. The three options are bounded.
+- The service could be exposed on every interface by the configuration file alone. A
+  non-loopback bind now needs an explicit flag or environment setting.
+
 ## 0.7.1
 
 - Security: OpenSSL 4.0.4 in the image (CVE-2026-107494, CVE-2026-124709). No behaviour change.
@@ -31,6 +55,14 @@
   which name no version because the signed suite release manifest is their only source.
 
 ## Hermes Plugin 0.2.1 - Unreleased
+
+- `tokenizer_url` is sent the conversation to count its tokens, so it is now used only over
+  HTTPS, on a loopback address, or when it is the model server the requests already go to
+  (same scheme, host and port as the model route). A plain-HTTP tokenizer on another host is
+  no longer called: counts fall back to labeled estimates with the limitation "Tokenizer URL
+  is plain HTTP to another host", or, with `require_measured_tokens: true`, the request is
+  refused with `TOKENIZER_URL_INSECURE`. Setups whose tokenizer is their own llama.cpp model
+  server, which is what `hermes emberfold setup` configures, keep measuring as before.
 
 - The plugin now pins `@hivemagnus/emberfold@0.5.1` instead of 0.4.0, so its context preparation gets the 0.5.0 summarizer and fitting changes: summarizer excerpts carry each message's `role` and, on its first excerpt, its `tool_call_id` and a bounded rendering of its `tool_calls`, so the compression model can tell user, assistant and tool text apart and sees the calls an assistant made; `fitContext` no longer splits a surrogate pair when it shortens a tool result; identical input is measured once per operation and clearly oversized candidate prompts are rejected without a `count` round trip. 0.5.1 changes only the HTTP service, which the plugin does not use. The bridge protocol, `plugin.yaml` hooks and Node floor are unchanged.
 

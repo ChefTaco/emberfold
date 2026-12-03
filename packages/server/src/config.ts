@@ -44,6 +44,17 @@ export function configureProviders(config: ServiceConfig, env: NodeJS.ProcessEnv
   if (config.default_provider_id && !providers.has(config.default_provider_id)) throw new Error('Default provider is absent');
   return providers;
 }
+/** The environment variable that allows `emberfold serve` to bind a non-loopback address (the container image sets it). */
+export const ALLOW_NON_LOOPBACK_ENV = 'EMBERFOLD_ALLOW_NON_LOOPBACK';
+/**
+ * Why `emberfold serve` must not bind `host`, or undefined when it may. A loopback address is
+ * always allowed. Any other address makes the service reachable from the network, so it needs
+ * the operator's explicit word: `--allow-non-loopback` or `EMBERFOLD_ALLOW_NON_LOOPBACK=true`.
+ */
+export function bindProblem(host: string, allowed: boolean): string | undefined {
+  if (host === '::1' || isLoopbackHost(host) || allowed) return undefined;
+  return `BIND_REFUSED: host ${host} is not a loopback address; pass --allow-non-loopback or set ${ALLOW_NON_LOOPBACK_ENV}=true to listen on it`;
+}
 export async function loadServiceConfig(path?: string): Promise<ServiceConfig> {
   return ServiceConfigSchema.parse(path ? JSON.parse(await readFile(path, 'utf8')) : {});
 }

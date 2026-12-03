@@ -107,7 +107,10 @@ change an existing Emberfold policy. Available settings include `profile`
 
 `tokenizer_url` is an administrator-selected llama.cpp server root supporting
 `/apply-template` and `/tokenize`, for example `https://model.example.com`.
-Redirects and embedded URL credentials are refused. Setup probes a configured
+Redirects and embedded URL credentials are refused. Because the tokenizer is sent
+the conversation, it is used only over HTTPS, on a loopback address, or when it is
+the model server the requests already go to (same scheme, host and port); a
+plain-HTTP tokenizer on another host is not called and counts are labeled estimates. Setup probes a configured
 compatible endpoint with synthetic text. Complete rendered prompts include tool
 schemas, checkpoint envelopes, retained content, and output/safety reserves.
 The plugin observes complete provider kwargs through read-only middleware; it
