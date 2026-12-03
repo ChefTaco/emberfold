@@ -20,6 +20,15 @@ configuration; do not put secret values in JSON or request bodies.
 }
 ```
 
+`host` defaults to `127.0.0.1`. To listen on another address (`0.0.0.0`), start the service
+with `emberfold serve --allow-non-loopback` or set `EMBERFOLD_ALLOW_NON_LOOPBACK=true`;
+without either it exits with `BIND_REFUSED`. The container image sets the variable, since a
+container listens on its own interface and the port mapping decides what reaches it. Put a TLS
+reverse proxy in front of any address that other machines can reach.
+
+A request's policy may set `summary_max_tokens` and `summarizer_output_tokens` up to 65536
+and `summarizer_input_tokens` up to 2097152; larger values are refused.
+
 An `http` provider with `api_key_env` must use `https:` unless its host is loopback
 (`localhost`, `127.0.0.0/8` or `[::1]`), so the credential is never sent in clear
 text across a network. A provider without a credential may still use plain HTTP.
