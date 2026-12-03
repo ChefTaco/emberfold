@@ -110,6 +110,11 @@ emberfold recall --input source-request.json
 emberfold serve --config service.json
 ```
 
+`serve` listens on the configured `host`, `127.0.0.1` by default. A non-loopback host such as
+`0.0.0.0` is refused unless `--allow-non-loopback` is given or
+`EMBERFOLD_ALLOW_NON_LOOPBACK=true` is set; the container image sets it, because there the
+published port decides who can reach the service.
+
 JSON goes to stdout; diagnostics go to stderr. `--output` creates a new owner-only
 file and never overwrites existing content. Dry runs make no model calls and do
 not write output files. Exit codes: 0 success, 2 invalid input, 3 budget exhaustion,

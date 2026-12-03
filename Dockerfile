@@ -16,6 +16,9 @@ FROM ${RUNTIME_IMAGE}
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=runtime-dependencies /app /app
+# Inside a container the service listens on the container's own interface; which host
+# address reaches it is decided by the port mapping or the container network.
+ENV EMBERFOLD_ALLOW_NON_LOOPBACK=true
 USER node
 EXPOSE 8096
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s CMD node -e "fetch('http://127.0.0.1:8096/healthz').then(response=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"

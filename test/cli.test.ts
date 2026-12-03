@@ -64,4 +64,44 @@ describe('JSON CLI', () => {
       expect(dry.status).toBe(2);
     } finally { await rm(temporary, { recursive: true, force: true }); }
   });
+  describe('serve', () => {
+    const token = 'fixture-service-token-0123456789abcdef';
+    /** Start `emberfold serve` and report how it ended, or that it is listening (then stop it). */
+    const serve = async (host: string, args: string[] = [], env: Record<string, string> = {}) => {
+      const temporary = await mkdtemp(join(tmpdir(), 'emberfold-serve-'));
+      try {
+        await writeFile(join(temporary, 'service.json'), JSON.stringify({ host, port: 0 }));
+        const child = spawn(process.execPath, [executable, 'serve', '--config', join(temporary, 'service.json'), ...args],
+          { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH ?? '', EMBERFOLD_API_TOKEN: token, ...env } });
+        let stderr = '';
+        return await new Promise<{ listening: boolean; status: number | null; stderr: string }>(resolve => {
+          child.stderr.on('data', chunk => {
+            stderr += String(chunk);
+            if (stderr.includes('"listening"')) child.kill('SIGTERM');
+          });
+          child.on('close', status => resolve({ listening: stderr.includes('"listening"'), status, stderr }));
+        });
+      } finally {
+        await rm(temporary, { recursive: true, force: true });
+      }
+    };
+    it('refuses to listen on a non-loopback address without the operator\'s explicit word', async () => {
+      const refused = await serve('0.0.0.0');
+      expect(refused.listening).toBe(false);
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toContain('"error":"BIND_REFUSED"');
+      expect(refused.stderr).toContain('--allow-non-loopback');
+      expect(refused.stderr).not.toContain(token);
+    });
+    it('listens on a non-loopback address with the flag or the environment setting, and on loopback without either', async () => {
+      expect((await serve('0.0.0.0', ['--allow-non-loopback'])).listening).toBe(true);
+      expect((await serve('0.0.0.0', [], { EMBERFOLD_ALLOW_NON_LOOPBACK: 'true' })).listening).toBe(true);
+      expect((await serve('0.0.0.0', [], { EMBERFOLD_ALLOW_NON_LOOPBACK: 'yes' })).listening).toBe(false);
+      expect((await serve('127.0.0.1')).listening).toBe(true);
+    }, 30000);
+    it('keeps the container image listening on its own interface', async () => {
+      // The suite and the deploy script start the image with "host": "0.0.0.0" and no flag.
+      expect(await readFile(new URL('../Dockerfile', import.meta.url), 'utf8')).toMatch(/^ENV EMBERFOLD_ALLOW_NON_LOOPBACK=true$/m);
+    });
+  });
 });

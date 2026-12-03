@@ -2,19 +2,25 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { prepareContext, rebuildCheckpoint, validateCheckpoint, resolveSources, PrepareRequestSchema, ValidationRequestSchema, RecallRequestSchema } from '@hivemagnus/emberfold';
-import { createEmberfoldServer, loadServiceConfig, configureProviders, requestAdapters } from '@hivemagnus/emberfold-server';
+import { ALLOW_NON_LOOPBACK_ENV, bindProblem, createEmberfoldServer, loadServiceConfig, configureProviders, requestAdapters } from '@hivemagnus/emberfold-server';
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     input: { type: 'string' }, output: { type: 'string' }, config: { type: 'string' },
-    'dry-run': { type: 'boolean', default: false }, help: { type: 'boolean', default: false }, version: { type: 'boolean', default: false }
+    'dry-run': { type: 'boolean', default: false }, 'allow-non-loopback': { type: 'boolean', default: false }, help: { type: 'boolean', default: false }, version: { type: 'boolean', default: false }
   } });
   if (values.version) { process.stdout.write('0.7.1\n'); return; }
-  if (values.help) { process.stdout.write('emberfold prepare|inspect|rebuild|recall --input FILE|- [--output FILE] [--config FILE] [--dry-run]\nemberfold serve --config FILE\n'); return; }
+  if (values.help) { process.stdout.write('emberfold prepare|inspect|rebuild|recall --input FILE|- [--output FILE] [--config FILE] [--dry-run]\nemberfold serve --config FILE [--allow-non-loopback]\n'); return; }
   const command = positionals[0];
   if (positionals.length !== 1 || !['prepare', 'inspect', 'rebuild', 'recall', 'serve'].includes(command ?? '')) throw new Error('INVALID_INPUT: use --help');
   const config = await loadServiceConfig(values.config);
   if (command === 'serve') {
+    const refused = bindProblem(config.host, values['allow-non-loopback'] || process.env[ALLOW_NON_LOOPBACK_ENV] === 'true');
+    if (refused) {
+      // The error line below carries only the code; say here what to do about it.
+      process.stderr.write(JSON.stringify({ event: 'bind_refused', host: config.host, message: refused.slice(refused.indexOf(':') + 2) }) + '\n');
+      throw new Error(refused);
+    }
     const server = createEmberfoldServer(config);
     const stop = (): void => {
       server.close(() => process.exit(0));
