@@ -193,7 +193,7 @@ def setup(args, ctx):
             if base.endswith("/v1"):
                 base = base[:-3]
             try:
-                measured_tokens(base, [{"role": "user", "content": "Synthetic tokenizer check"}], [])
+                measured_tokens(base, [{"role": "user", "content": "Synthetic tokenizer check"}], [], route_url=route["base_url"])
                 settings["tokenizer_url"] = base
             except Exception:
                 pass

@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import ipaddress
 import json
 import os
 import threading
@@ -111,10 +112,33 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise EmberfoldError("TOKENIZER_REDIRECT_REFUSED")
 
 
-def measured_tokens(base_url, messages, tools, timeout=15):
+def is_loopback_host(hostname):
+    if hostname == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
+def tokenizer_transport_allowed(url, route_url=None):
+    """The tokenizer is sent the conversation, so it must be reached over HTTPS or on this host.
+    Plain HTTP to another host is accepted only for the server the model requests already go to."""
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme == "https" or is_loopback_host(parsed.hostname or ""):
+        return True
+    if not route_url:
+        return False
+    route = urllib.parse.urlsplit(route_url)
+    return (parsed.scheme, parsed.hostname, parsed.port) == (route.scheme, route.hostname, route.port)
+
+
+def measured_tokens(base_url, messages, tools, timeout=15, route_url=None):
     parsed = urllib.parse.urlsplit(base_url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise EmberfoldError("TOKENIZER_URL_INVALID")
+    if not tokenizer_transport_allowed(base_url, route_url):
+        raise EmberfoldError("TOKENIZER_URL_INSECURE: use HTTPS, a loopback address, or the model server already in use")
     base = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
     opener = urllib.request.build_opener(NoRedirect())
 
@@ -381,8 +405,14 @@ class EmberfoldEngine(ContextEngine):
             if route_url and route_url.rstrip("/").removesuffix("/v1") != url.rstrip("/").removesuffix("/v1"):
                 self._token_limitations.add("Tokenizer route differs from the counted model route; estimates are used.")
                 return None
+            if not tokenizer_transport_allowed(url, route_url):
+                # Never send the conversation in clear text to a host it does not already go to.
+                if self.settings["require_measured_tokens"]:
+                    raise EmberfoldError("TOKENIZER_URL_INSECURE: measured counts are required; use HTTPS or a loopback address for tokenizer_url")
+                self._token_limitations.add("Tokenizer URL is plain HTTP to another host; a labeled estimate is used.")
+                return None
             try:
-                return measured_tokens(url, params["messages"], params["tools"], timeout=min(15, remaining))
+                return measured_tokens(url, params["messages"], params["tools"], timeout=min(15, remaining), route_url=route_url)
             except (urllib.error.URLError, TimeoutError, ValueError):
                 if self.settings["require_measured_tokens"]:
                     raise EmberfoldError("TOKENIZER_UNAVAILABLE: measured counts are required") from None

@@ -359,6 +359,41 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(captured["system_prompt"], request["messages"][0]["content"])
         self.assertEqual(request, before)
 
+    def test_tokenizer_is_not_sent_the_conversation_over_plain_http_to_another_host(self):
+        payload = {"messages": [{"role": "user", "content": "synthetic"}], "tools": []}
+        allowed = engine_module.tokenizer_transport_allowed
+        self.assertTrue(allowed("https://tokenizer.example.com"))
+        self.assertTrue(allowed("http://127.0.0.1:8000"))
+        self.assertTrue(allowed("http://localhost:8000"))
+        self.assertTrue(allowed("http://[::1]:8000"))
+        self.assertFalse(allowed("http://tokenizer.example.com:8000"))
+        # Plain HTTP is accepted only for the server the model requests already go to.
+        self.assertTrue(allowed("http://model.example.com:8000", "http://model.example.com:8000/v1"))
+        self.assertFalse(allowed("http://tokenizer.example.com:8000", "http://model.example.com:8000/v1"))
+        self.assertFalse(allowed("http://model.example.com:9000", "http://model.example.com:8000/v1"))
+        with self.assertRaisesRegex(protocol.EmberfoldError, "TOKENIZER_URL_INSECURE"):
+            engine_module.measured_tokens("http://tokenizer.example.com:8000", payload["messages"], [])
+
+        # No model route is known, so the tokenizer would be the only recipient: nothing is sent.
+        self.engine.settings["tokenizer_url"] = "http://tokenizer.example.com:8000"
+        self.engine.base_url = ""
+        with patch.object(engine_module, "measured_tokens") as measured:
+            self.assertIsNone(self.engine._callback("count", payload))
+            measured.assert_not_called()
+            self.assertIn("Tokenizer URL is plain HTTP to another host; a labeled estimate is used.", self.engine._token_limitations)
+            self.engine.settings["require_measured_tokens"] = True
+            with self.assertRaisesRegex(protocol.EmberfoldError, "TOKENIZER_URL_INSECURE"):
+                self.engine._callback("count", payload)
+            measured.assert_not_called()
+
+        # The model server itself over plain HTTP keeps being measured, as before.
+        self.engine.settings["require_measured_tokens"] = False
+        self.engine.settings["tokenizer_url"] = "http://model.example.com:8000"
+        self.engine.base_url = "http://model.example.com:8000/v1"
+        with patch.object(engine_module, "measured_tokens", return_value=7) as measured:
+            self.assertEqual(self.engine._callback("count", payload), 7)
+            measured.assert_called_once()
+
     def test_tokenizer_failure_is_labeled_or_refused_when_measurement_required(self):
         self.engine.settings["tokenizer_url"] = "https://model.example.com"
         payload = {"messages": [{"role": "user", "content": "synthetic"}], "tools": []}
