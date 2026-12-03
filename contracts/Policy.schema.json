@@ -33,19 +33,19 @@
       "default": 4000,
       "type": "integer",
       "minimum": 128,
-      "maximum": 9007199254740991
+      "maximum": 65536
     },
     "summarizer_input_tokens": {
       "default": 16000,
       "type": "integer",
       "minimum": 512,
-      "maximum": 9007199254740991
+      "maximum": 2097152
     },
     "summarizer_output_tokens": {
       "default": 4000,
       "type": "integer",
       "minimum": 128,
-      "maximum": 9007199254740991
+      "maximum": 65536
     },
     "max_passes": {
       "default": 32,

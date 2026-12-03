@@ -16,9 +16,10 @@ export const PolicySchema = z.object({
   profile: ProfileSchema.default('general'), revision: z.number().int().positive().default(1),
   recent_exchanges: z.number().int().min(0).max(100).default(2),
   trigger_ratio: z.number().min(0.1).max(1).default(0.7),
-  summary_max_tokens: z.number().int().min(128).default(4000),
-  summarizer_input_tokens: z.number().int().min(512).default(16000),
-  summarizer_output_tokens: z.number().int().min(128).default(4000),
+  // Upper bounds: a request cannot ask the summarizer for an unbounded generation or prompt.
+  summary_max_tokens: z.number().int().min(128).max(65536).default(4000),
+  summarizer_input_tokens: z.number().int().min(512).max(2097152).default(16000),
+  summarizer_output_tokens: z.number().int().min(128).max(65536).default(4000),
   max_passes: z.number().int().min(1).max(256).default(32),
   require_measured_tokens: z.boolean().default(false)
 }).strict();

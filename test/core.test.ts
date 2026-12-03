@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prepareContext, rebuildCheckpoint, resolveSources, validateCheckpoint, validateSummary, checkpointDigest, fitContext, sha256, type Summary } from '../packages/core/src/index.js';
+import { prepareContext, rebuildCheckpoint, resolveSources, validateCheckpoint, validateSummary, checkpointDigest, fitContext, sha256, PolicySchema, type Summary } from '../packages/core/src/index.js';
 import { fixture, deterministicSummarizer } from './fixtures.js';
 
 describe('portable context continuity', () => {
@@ -245,5 +245,13 @@ describe('active prompt fitting', () => {
   it('fails rather than shorten protected tool results or hide oversized tool schemas', async () => {
     await expect(fitContext({ messages, max_input_tokens: 2000, protected_indices: [7] })).rejects.toThrow('BUDGET');
     await expect(fitContext({ messages, tools: [{ description: 'z'.repeat(50000) }], max_input_tokens: 2000 })).rejects.toThrow('BUDGET');
+  });
+  it('bounds the summarizer token options a request may ask for', () => {
+    const policy = (value: object) => PolicySchema.safeParse(value).success;
+    expect(policy({ summary_max_tokens: 65536, summarizer_input_tokens: 2097152, summarizer_output_tokens: 65536 })).toBe(true);
+    expect(policy({})).toBe(true);
+    for (const value of [{ summarizer_output_tokens: 65537 }, { summarizer_output_tokens: 1_000_000_000 }, { summary_max_tokens: 65537 }, { summarizer_input_tokens: 2097153 }]) {
+      expect(policy(value), JSON.stringify(value)).toBe(false);
+    }
   });
 });
