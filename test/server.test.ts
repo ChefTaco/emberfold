@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createSign, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { connect } from 'node:net';
 import { encodeExecutionHeader } from '@hivemagnus/hive-common/execution';
+import { OATHWEAVE_JWKS_MAX_BYTES } from '@hivemagnus/hive-common/oathweave';
 import { createEmberfoldServer } from '../packages/server/src/index.js';
 import { deterministicSummarizer, fixture } from './fixtures.js';
 
@@ -240,6 +241,41 @@ describe('authenticated stateless HTTP wrapper', () => {
     if (!coldAddress || typeof coldAddress === 'string') throw new Error('Fixture listener unavailable');
     const unavailable = await fetch(`http://127.0.0.1:${coldAddress.port}/v1/prepare`, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sign({})}` } });
     expect([unavailable.status, await unavailable.json()]).toEqual([503, { error: 'AUTH_UNAVAILABLE' }]);
+  });
+  it('answers 503 AUTH_UNAVAILABLE, never acceptance, to an oversized or malformed Oathweave key set', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'synthetic-key', alg: 'RS256', use: 'sig' }] };
+    // A valid key set that is larger than the 256 KiB the verifier reads, then three answers that are no key set.
+    const refused: Array<[string, () => Response]> = [
+      ['oversized', () => new Response(JSON.stringify({ ...jwks, padding: 'x'.repeat(OATHWEAVE_JWKS_MAX_BYTES) }), { headers: { 'Content-Type': 'application/json' } })],
+      ['not JSON', () => new Response('<html>Bad gateway</html>', { headers: { 'Content-Type': 'text/html' } })],
+      ['keys that are no list', () => Response.json({ keys: 'none' })],
+      ['a list of non-keys', () => Response.json({ keys: ['not-a-key'] })],
+    ];
+    let answer: () => Response = () => Response.json(jwks);
+    const fetchJwks = (async () => answer()) as typeof fetch;
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const body = `${encode({ alg: 'RS256', kid: 'synthetic-key', typ: 'JWT' })}.${encode({ iss: 'https://identity.example.com', aud: 'emberfold', sub: 'ardent-example',
+      client_id: 'ardent-example', jti: randomUUID(), iat: now, exp: now + 300, actorType: 'SERVICE_ACCOUNT', token_type: 'access', permissions: ['emberfold:context'], roles: [] })}`;
+    const authorization = `Bearer ${body}.${createSign('RSA-SHA256').update(body).sign(privateKey).toString('base64url')}`;
+    const server = createEmberfoldServer({ oathweave: { issuer: 'https://identity.example.com', jwks_url: 'https://identity.example.com/jwks' } },
+      { EMBERFOLD_API_TOKEN: token }, () => {}, { fetch: fetchJwks });
+    servers.push(server);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Fixture listener unavailable');
+    const call = () => fetch(`http://127.0.0.1:${address.port}/v1/prepare`, { method: 'POST', body: JSON.stringify({ ...fixture(), dry_run: true }),
+      headers: { 'Content-Type': 'application/json', Authorization: authorization } });
+    // The server holds no keys yet, so every request fetches the key set.
+    for (const [name, response] of refused) {
+      answer = response;
+      const result = await call();
+      expect([name, result.status, await result.json()]).toEqual([name, 503, { error: 'AUTH_UNAVAILABLE' }]);
+    }
+    // The same token is accepted once the endpoint serves a key set of ordinary size.
+    answer = () => Response.json(jwks);
+    expect((await call()).status).toBe(200);
   });
   it('rejects Oathweave settings that would send keys or accept issuers over plain HTTP', () => {
     expect(() => createEmberfoldServer({ oathweave: { issuer: 'https://identity.example.com', jwks_url: 'http://identity.example.com/jwks' } }, { EMBERFOLD_API_TOKEN: token })).toThrow('https');

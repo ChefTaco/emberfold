@@ -16,6 +16,12 @@
   2097152; a larger value is refused as an invalid request (`400` from the service). The
   defaults (4000, 4000, 16000) and the lower limits are unchanged. `contracts/` carries the
   new maxima.
+- **`@hivemagnus/emberfold-server` depends on `@hivemagnus/hive-common` 0.12.1** (was 0.10.0),
+  an exact pin as before, with the same Node floor and the same dependencies of its own. The
+  core package `@hivemagnus/emberfold` has no such dependency and is unaffected. Two things
+  can be noticed in the service: the default request log masks more (a `name=value` or
+  `name: value` pair whose name ends in a secret word, such as `NODE_TOKEN=...`, shows
+  `[REDACTED]`), and an Oathweave token whose `act` claim is malformed is refused with `401`.
 
 ### Security
 
@@ -23,6 +29,12 @@
   size, which the provider was then asked to generate or read. The three options are bounded.
 - The service could be exposed on every interface by the configuration file alone. A
   non-loopback bind now needs an explicit flag or environment setting.
+- With the optional `oathweave` block, the service read the answer of `jwks_url` whatever its
+  size, so the identity endpoint, or whatever answered in its place, could exhaust its memory.
+  The key set is now read with a 256 KiB limit and checked to be a key set first
+  (`@hivemagnus/hive-common` 0.12.1). A larger or malformed answer gets the same retryable
+  `503 AUTH_UNAVAILABLE` as failed key discovery; no token is accepted. The static bearer is
+  unaffected.
 
 ## 0.7.1
 
