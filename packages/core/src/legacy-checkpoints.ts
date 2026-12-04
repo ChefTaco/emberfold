@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ChatMessage, Checkpoint, Message } from './contracts.js';
 import { checkpointDigest, sha256, sourceDigest, tokenEstimate, validateCheckpoint } from './integrity.js';
@@ -24,15 +24,25 @@ export type LegacyExchange = { user: LegacyMessage; assistant: LegacyMessage };
 export type ContextTask = { id: string; session_id: string | null; caller: string; context: string; prompt: string };
 export type CompactionCall = (route: ModelPolicy['compaction']['routes'][number], prompt: string, signal: AbortSignal) => Promise<string>;
 
-export function legacySourceDigest(rows: LegacyMessage[]): string {
-  return sha256(rows.map(row => JSON.stringify([row.sequence, row.session_id, row.task_id, row.role, row.content, row.created_ms])).join('\n'));
+export function legacySourceDigest(rows: Iterable<LegacyMessage>): string {
+  const hash = createHash('sha256');
+  let separator = '';
+  for (const row of rows) {
+    hash.update(separator + JSON.stringify([row.sequence, row.session_id, row.task_id, row.role, row.content, row.created_ms]));
+    separator = '\n';
+  }
+  return hash.digest('hex');
 }
 
 export interface CheckpointStorage {
   session(task: ContextTask): { id: string; caller: string; context: string };
   rows(sessionId: string, watermark?: number): LegacyMessage[];
-  exchanges(task: ContextTask): LegacyExchange[];
-  head(sessionId: string): { rawId: string | null; row: unknown; metadata?: unknown };
+  /** An exchange whose assistant message is newer may start before the watermark. */
+  exchanges(task: ContextTask, afterWatermark?: number): LegacyExchange[];
+  head(sessionId: string, omitMetadata?: boolean): { rawId: string | null; row: unknown; metadata?: unknown };
+  checkpointMetadata?(checkpointId: string): unknown;
+  /** May reuse successful validation when the checkpoint, metadata and source rows are unchanged. */
+  validateSource?(checkpoint: LegacyCheckpoint, validate: () => void): void;
   lastAttempt(sessionId: string): unknown;
   record(sessionId: string, headId: string | null, policyRevision: number, model: string | null, outcome: string, reason: string | null, watermark: number | null): void;
   publish(checkpoint: LegacyCheckpoint, expectedHead: string | null, signal: AbortSignal, metadata: Checkpoint): void;
@@ -57,20 +67,25 @@ export class LegacyCheckpointManager {
   }
   private session(task: ContextTask) { return this.storage.session(task); }
   private rows(sessionId: string, watermark?: number) { return this.storage.rows(sessionId, watermark); }
-  private exchanges(task: ContextTask) { return this.storage.exchanges(task); }
+  private exchanges(task: ContextTask, afterWatermark?: number) { return this.storage.exchanges(task, afterWatermark); }
   private head(sessionId: string, caller: string, context: string): { checkpoint: LegacyCheckpoint | null; error: string | null; rawId: string | null } {
-    const { rawId, row, metadata } = this.storage.head(sessionId);
+    const { rawId, row, metadata } = this.storage.head(sessionId, this.storage.checkpointMetadata !== undefined);
     if (!rawId) return { checkpoint: null, error: null, rawId: null };
     try {
       const checkpoint = CheckpointRow.parse(row);
       if (checkpoint.session_id !== sessionId || checkpoint.caller !== caller || checkpoint.context !== context) throw new Error('Checkpoint identity mismatch');
       const summary = SummarySchema.parse(JSON.parse(checkpoint.summary_json) as unknown);
       if (sha256(checkpoint.summary_json) !== checkpoint.summary_sha256) throw new Error('Checkpoint summary digest mismatch');
-      const source = this.rows(sessionId, checkpoint.source_watermark);
-      if (source.at(-1)?.sequence !== checkpoint.source_watermark || legacySourceDigest(source) !== checkpoint.source_sha256) throw new Error('Checkpoint source digest mismatch');
-      const ids = new Set(source.map(row => row.sequence));
-      if (summary.items.some(item => item.source_message_ids.some(id => !ids.has(id)))) throw new Error('Checkpoint has an absent source reference');
-      if (metadata !== undefined) validateCheckpoint(metadata, portableMessages(source), JSON.stringify([caller, context, sessionId]));
+      const validate = () => {
+        const source = this.rows(sessionId, checkpoint.source_watermark);
+        if (source.at(-1)?.sequence !== checkpoint.source_watermark || legacySourceDigest(source) !== checkpoint.source_sha256) throw new Error('Checkpoint source digest mismatch');
+        const ids = new Set(source.map(row => row.sequence));
+        if (summary.items.some(item => item.source_message_ids.some(id => !ids.has(id)))) throw new Error('Checkpoint has an absent source reference');
+        const envelope = this.storage.checkpointMetadata ? this.storage.checkpointMetadata(checkpoint.id) : metadata;
+        if (envelope !== undefined) validateCheckpoint(envelope, portableMessages(source), JSON.stringify([caller, context, sessionId]));
+      };
+      if (this.storage.validateSource) this.storage.validateSource(checkpoint, validate);
+      else validate();
       return { checkpoint, error: null, rawId };
     } catch (error: unknown) { return { checkpoint: null, error: error instanceof Error ? error.message : 'Invalid checkpoint', rawId }; }
   }
@@ -107,7 +122,7 @@ export class LegacyCheckpointManager {
       throw new Error('Model policy revision changed');
     let head = this.head(session.id, session.caller, session.context);
     if (options.expectedHead !== undefined && options.expectedHead !== head.rawId) throw new Error('Checkpoint head changed');
-    const exchanges = this.exchanges(task);
+    const exchanges = this.exchanges(task, head.checkpoint?.source_watermark);
     let compacted = false;
     let proposal: Record<string, unknown> | null = null;
     const maxPasses = options.force ? 1 : 8;

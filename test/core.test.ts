@@ -3,6 +3,18 @@ import { prepareContext, rebuildCheckpoint, resolveSources, validateCheckpoint, 
 import { fixture, deterministicSummarizer } from './fixtures.js';
 
 describe('portable context continuity', () => {
+  it('prepares a transcript larger than the JavaScript argument limit', async () => {
+    const request = { ...fixture('general', 65_000), force: false, dry_run: true,
+      budget: { context_tokens: 16_000_000, output_reserve_tokens: 1024 } };
+    // A single exchange isolates the renderer from the cost of repeated validation.
+    const single = await prepareContext({ ...request,
+      exchanges: [{ id: 'history', completed: true, message_ids: request.history.map(message => message.id) }] });
+    expect(single.messages).toHaveLength(130_003);
+    const many = await prepareContext(request);
+    expect(many.messages).toEqual(single.messages);
+    expect(many.fits).toBe(true);
+  });
+
   it('retains instructions, exact passages and complete recent exchanges without mutating sources', async () => {
     const request = fixture();
     const original = JSON.stringify(request);
@@ -173,6 +185,21 @@ describe('summarizer excerpts', () => {
 });
 
 describe('active prompt fitting', () => {
+  it('keeps exact token estimates while evicting thousands of complete transactions', async () => {
+    const transactions = Array.from({ length: 8_000 }, (_, index) => {
+      const id = `tool-${index}`;
+      return [
+        { role: 'assistant' as const, content: null, tool_calls: [{ id, type: 'function' as const, function: { name: 'fixture', arguments: '{}' } }] },
+        { role: 'tool' as const, tool_call_id: id, content: '文'.repeat(128) },
+      ];
+    });
+    const tools = [{ type: 'function', name: 'fixture' }];
+    const fitted = await fitContext({ messages: [{ role: 'system', content: 'Keep this policy' }, ...transactions.flat()],
+      tools, max_input_tokens: 350 });
+    expect(fitted.changes).toHaveLength(7_999);
+    expect(fitted.messages).toEqual([{ role: 'system', content: 'Keep this policy' }, ...transactions.at(-1)!]);
+    expect(fitted.tokens.input_tokens).toBe(Math.ceil(Buffer.byteLength(JSON.stringify([fitted.messages, tools])) / 3) + 64);
+  });
   const messages = [
     { role: 'system' as const, content: 'Current authority' }, { role: 'user' as const, content: 'Current goal' },
     ...[0, 1, 2].flatMap(index => [{ role: 'assistant' as const, content: null, tool_calls: [{ id: `call-${index}`, type: 'function' as const, function: { name: 'read', arguments: '{}' } }] },

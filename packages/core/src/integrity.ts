@@ -8,7 +8,9 @@ export function canonical(value: unknown): string {
   return '{' + Object.entries(value).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).map(([key, item]) => JSON.stringify(key) + ':' + canonical(item)).join(',') + '}';
 }
 /** Conservative planning estimate for when no provider tokenizer measurement is available. */
-export const tokenEstimate = (value: unknown): number => Math.ceil(Buffer.byteLength(JSON.stringify(value), 'utf8') / 3) + 64;
+export const tokensFromJsonBytes = (bytes: number): number => Math.ceil(bytes / 3) + 64;
+export const jsonByteLength = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+export const tokenEstimate = (value: unknown): number => tokensFromJsonBytes(jsonByteLength(value));
 export const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 export const sourceDigest = (messages: Message[]): string => sha256(canonical(messages));
 export function checkpointDigest(checkpoint: Omit<Checkpoint, 'checkpoint_sha256'> | Checkpoint): string {
@@ -43,25 +45,31 @@ export function validateSummary(value: unknown, sources: ReadonlySet<string>, pr
   for (const id of items.keys()) visit(id);
   return summary;
 }
-export function resolveSources(history: Message[], messageIds: string[]): Message[] {
+function indexSources(history: Message[]): Map<string, Message> {
   const messages = new Map(history.map(message => [message.id, message]));
   if (messages.size !== history.length) throw new Error('INVALID_INPUT: duplicate message ID');
-  return messageIds.map(id => {
-    const message = messages.get(id);
-    if (!message) throw new Error('SOURCE_UNAVAILABLE: original message is missing');
-    return structuredClone(message);
-  });
+  return messages;
+}
+function sourceById(messages: ReadonlyMap<string, Message>, id: string): Message {
+  const message = messages.get(id);
+  if (!message) throw new Error('SOURCE_UNAVAILABLE: original message is missing');
+  return message;
+}
+export function resolveSources(history: Message[], messageIds: string[]): Message[] {
+  const messages = indexSources(history);
+  return messageIds.map(id => structuredClone(sourceById(messages, id)));
 }
 export function validateCheckpoint(value: unknown, history: Message[], namespace: string): Checkpoint {
   const checkpoint = CheckpointSchema.parse(value);
   if (checkpoint.namespace !== namespace) throw new Error('CHECKPOINT_INVALID: namespace mismatch');
   if (checkpointDigest(checkpoint) !== checkpoint.checkpoint_sha256) throw new Error('CHECKPOINT_INVALID: checkpoint digest mismatch');
   if (new Set(checkpoint.source_message_ids).size !== checkpoint.source_message_ids.length) throw new Error('CHECKPOINT_INVALID: duplicate source ID');
-  const sources = resolveSources(history, checkpoint.source_message_ids);
+  const messages = indexSources(history);
+  const sources = checkpoint.source_message_ids.map(id => sourceById(messages, id));
   if (sourceDigest(sources) !== checkpoint.source_sha256) throw new Error('CHECKPOINT_INVALID: source digest mismatch');
   validateSummary(checkpoint.summary, new Set(sources.map(message => message.id)));
   for (const span of checkpoint.protected) {
-    const message = resolveSources(history, [span.message_id])[0]!;
+    const message = sourceById(messages, span.message_id);
     if (sha256(message.content ?? '') !== span.source_sha256 || span.end <= span.start ||
       (message.content ?? '').slice(span.start, span.end) !== span.text) throw new Error('CHECKPOINT_INVALID: protected source differs');
   }
