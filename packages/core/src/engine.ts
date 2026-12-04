@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ChatMessageSchema, PrepareRequestSchema, PrepareResultSchema, type PrepareRequest, type PrepareResult, type Adapters,
   type ChatMessage, type Checkpoint, type Message, type Summary, type Policy, type TokenCounter } from './contracts.js';
-import { canonical, checkpointDigest, resolveSources, sha256, sourceDigest, tokenEstimate, validateCheckpoint, validateSummary } from './integrity.js';
+import { canonical, checkpointDigest, jsonByteLength, resolveSources, sha256, sourceDigest, tokenEstimate, tokensFromJsonBytes, validateCheckpoint, validateSummary } from './integrity.js';
 import { validateToolTransactions } from './compat.js';
 
 export const profiles: Readonly<Record<Policy['profile'], string>> = {
@@ -56,8 +56,8 @@ function meter(adapters: Adapters, measuredRequired: boolean) {
       if (counted.method === 'provider') ratio = counted.value / tokenEstimate([messages, tools]);
       return counted;
     },
-    clearlyOver(messages: ChatMessage[], tools: object[], limit: number): boolean {
-      return ratio !== null && tokenEstimate([messages, tools]) * ratio > limit * 1.25;
+    clearlyOver(estimate: () => number, limit: number): boolean {
+      return ratio !== null && estimate() * ratio > limit * 1.25;
     }
   };
 }
@@ -81,12 +81,14 @@ function assertSources(request: PrepareRequest): void {
       assigned.add(id);
       lastPosition = position;
     }
-    if (exchange.completed) validateToolTransactions(resolveSources(request.history, exchange.message_ids).map(chat));
+    if (exchange.completed) validateToolTransactions(exchange.message_ids.map(id => chat(request.history[historyPositions.get(id)!]!)));
   }
   if (assigned.size !== request.history.length) throw new Error('INVALID_INPUT: every historical message needs an exchange boundary');
   validateToolTransactions(request.current.map(chat));
+  const protectedSources = request.protected.length ? new Map(all.map(message => [message.id, message])) : undefined;
   for (const span of request.protected) {
-    const message = resolveSources(all, [span.message_id])[0]!;
+    const message = protectedSources?.get(span.message_id);
+    if (!message) throw new Error('SOURCE_UNAVAILABLE: original message is missing');
     if (span.end <= span.start || sha256(message.content ?? '') !== span.source_sha256 ||
         (message.content ?? '').slice(span.start, span.end) !== span.text) throw new Error('PROTECTED_CONTENT_INVALID: exact source span differs');
   }
@@ -101,7 +103,8 @@ function render(request: PrepareRequest, checkpoint: Checkpoint | null): ChatMes
   const spans = protectedSpans(request);
   if (spans.length) result.push({ role: 'assistant', content: historicalWarning + '\nProtected exact source passages:\n' + JSON.stringify(spans) });
   const covered = new Set(checkpoint?.source_message_ids ?? []);
-  result.push(...request.history.filter(message => !covered.has(message.id)).map(chat), ...request.current.map(chat));
+  for (const message of request.history) if (!covered.has(message.id)) result.push(chat(message));
+  for (const message of request.current) result.push(chat(message));
   return result;
 }
 function makeCheckpoint(request: PrepareRequest, previous: Checkpoint | null, ids: string[], summary: Summary, adapters: Adapters): Checkpoint {
@@ -172,7 +175,7 @@ async function summarize(request: PrepareRequest, previous: Summary, messages: M
           validation_error: error instanceof Error ? error.message.slice(0, 1000) : 'Invalid summary',
           repair_instruction: 'Correct the rejected candidate. Retained prior item IDs require identical complete item bodies; changed facts require new IDs. Preserve supported corrections and unfinished work. Return only valid JSON.',
           rejected_candidate: output });
-        if (tokens.clearlyOver(rendered(inputPrompt), [], budget) || (await tokens.measure(rendered(inputPrompt), [])).value > budget) throw error;
+        if (tokens.clearlyOver(() => tokenEstimate([rendered(inputPrompt), []]), budget) || (await tokens.measure(rendered(inputPrompt), [])).value > budget) throw error;
       }
     }
   };
@@ -189,7 +192,7 @@ async function summarize(request: PrepareRequest, previous: Summary, messages: M
       for (;;) {
         text = prompt(request, summary, [...pending, excerpt(message, start, end, withArguments)]);
         const candidate = rendered(text);
-        if (!tokens.clearlyOver(candidate, [], budget) && (await tokens.measure(candidate, [])).value <= budget) break;
+      if (!tokens.clearlyOver(() => tokenEstimate([candidate, []]), budget) && (await tokens.measure(candidate, [])).value <= budget) break;
         if (pending.length) { await flush(); continue; }
         if (end - start <= 1 && withArguments && start === 0 && message.tool_calls?.length) { withArguments = false; continue; }
         if (end - start <= 1) throw new Error('CONTEXT_BUDGET_EXCEEDED: summary and summarizer instructions exceed input budget');
@@ -237,15 +240,16 @@ export async function prepareContext(value: unknown, given: Adapters = {}): Prom
   }
   let messages = render(request, checkpoint);
   if (measured.value > maxInput && !request.dry_run && request.current.some(message => message.role === 'tool')) {
+    const coveredSources = new Set(checkpoint?.source_message_ids);
     const sourceIds = ['instructions', ...(checkpoint ? ['checkpoint:' + checkpoint.id] : []),
       ...(protectedSpans(request).length ? ['protected-passages'] : []),
-      ...request.history.filter(message => !checkpoint?.source_message_ids.includes(message.id)).map(message => message.id), ...request.current.map(message => message.id)];
+      ...request.history.filter(message => !coveredSources.has(message.id)).map(message => message.id), ...request.current.map(message => message.id)];
     const currentStart = messages.length - request.current.length;
     const fitted = await fitContext({ messages, tools: request.tools, max_input_tokens: maxInput,
       protected_indices: Array.from({ length: currentStart }, (_unused, index) => index), require_measured_tokens: request.policy.require_measured_tokens }, adapters);
     messages = fitted.messages;
     measured = { value: fitted.tokens.input_tokens, method: fitted.tokens.method };
-    changes.push(...fitted.changes.map(change => ({ ...change, message_ids: change.message_ids.map(id => sourceIds[Number(id)] ?? id) })));
+    for (const change of fitted.changes) changes.push({ ...change, message_ids: change.message_ids.map(id => sourceIds[Number(id)] ?? id) });
   }
   if (measured.value > maxInput && !request.dry_run) throw new Error('CONTEXT_BUDGET_EXCEEDED: protected content and retained exchanges cannot fit');
   if (request.dry_run) limitations.push('Dry run: no model calls or candidate publication; fit is reported for the supplied context.');
@@ -286,23 +290,30 @@ export async function fitContext(value: unknown, adapters: Adapters = {}): Promi
     } else blocks.push({ messages: [structuredClone(message)], indices: [index], transaction: Boolean(message.tool_calls?.length) });
   }
   const changes: PrepareResult['changes'] = [];
-  const build = (): ChatMessage[] => blocks.flatMap(block => block.messages);
+  const omitted = new Set<(typeof blocks)[number]>();
+  const build = (): ChatMessage[] => blocks.flatMap(block => omitted.has(block) ? [] : block.messages);
+  // Account for each message and its following comma. A nonempty JSON array has no final comma.
+  const messageBytes = (message: ChatMessage): number => jsonByteLength(message) + 1;
+  let messagesBytes = request.messages.reduce((total, message) => total + messageBytes(message), 0);
+  const emptyBytes = jsonByteLength([[], request.tools]);
   const tokens = meter(adapters, request.require_measured_tokens);
   const limit = request.max_input_tokens;
   // `measured` is null while the current messages are known to be clearly over the limit without a provider call.
   let measured: Count | null = await tokens.measure(build(), request.tools);
   let over = measured.value > limit;
   const remeasure = async (): Promise<void> => {
-    const messages = build();
-    if (tokens.clearlyOver(messages, request.tools, limit)) { measured = null; over = true; return; }
-    measured = await tokens.measure(messages, request.tools);
+    const estimate = tokensFromJsonBytes(emptyBytes + Math.max(0, messagesBytes - 1));
+    if (tokens.clearlyOver(() => estimate, limit)) { measured = null; over = true; return; }
+    measured = adapters.countTokens
+      ? await tokens.measure(build(), request.tools)
+      : { value: estimate, method: 'estimate' };
     over = measured.value > limit;
   };
-  while (over) {
-    const transactions = blocks.filter(block => block.transaction);
-    const removable = transactions.slice(0, -1).find(block => block.indices.every(index => !protectedIndices.has(index)));
-    if (!removable) break;
-    blocks.splice(blocks.indexOf(removable), 1);
+  for (const removable of blocks.filter(block => block.transaction).slice(0, -1)) {
+    if (!over) break;
+    if (removable.indices.some(index => protectedIndices.has(index))) continue;
+    omitted.add(removable);
+    for (const message of removable.messages) messagesBytes -= messageBytes(message);
     changes.push({ action: 'omitted', message_ids: removable.indices.map(String), source_sha256: sha256(canonical(removable.messages)) });
     await remeasure();
   }
@@ -312,11 +323,13 @@ export async function fitContext(value: unknown, adapters: Adapters = {}): Promi
       if (!over) break shorten;
       const message = block.messages[offset]!;
       const index = block.indices[offset]!;
-      if (message.role !== 'tool' || protectedIndices.has(index) || !message.content || message.content.length < 512) continue;
+      if (omitted.has(block) || message.role !== 'tool' || protectedIndices.has(index) || !message.content || message.content.length < 512) continue;
       const digest = sha256(message.content);
       const original = message.content;
       for (let length = Math.min(8000, Math.floor(original.length / 2)); length >= 128; length = Math.floor(length / 2)) {
+        messagesBytes -= messageBytes(message);
         message.content = JSON.stringify({ truncated: true, source_sha256: digest, excerpt: cut(original, length) });
+        messagesBytes += messageBytes(message);
         await remeasure();
         if (!over) break;
       }
