@@ -28,7 +28,8 @@
     "release": "node scripts/release.mjs"
   },
   "overrides": {
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.10",
+    "cross-spawn": "7.1.2"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
