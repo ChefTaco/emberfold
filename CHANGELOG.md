@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.8.1] - 2026-12-04
+
 - Checkpoint hosts can read just the uncovered exchange tail and reuse source validation while their storage proves the checkpoint and its source are unchanged.
 
 - Keep context preparation and prompt fitting responsive for long histories and large tool backlogs. Complete transactions retain their original ordering and token accounting.
